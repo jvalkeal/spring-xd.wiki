@@ -4,36 +4,38 @@ as instructed in the link:Getting-Started#getting-started[Getting Started] page.
 
 The Sinks covered are
 
-* <<log_sinks, Log>>
+* <<log, Log>>
 
-* <<file_sinks, File>>
+* <<file-sink, File>>
 
-* <<hdfs, HDFS>>
+* <<hadoop-hdfs, HDFS>>
 
-* <<jdbc_sink, JDBC>>
+* <<hdfs-dataset-avroparquet, HDFS Dataset>>
 
-* <<tcp_sinks, TCP>>
+* <<jdbc, JDBC>>
 
-* <<mail_sink, Mail>>
+* <<tcp-sink, TCP>>
 
-* <<rabbit_sink, RabbitMQ>>
+* <<mail, Mail>>
 
-* <<gemfire,GemFire Server>>
+* <<rabbitmq, RabbitMQ>>
 
-* <<splunk,Splunk Server>>
+* <<gemfire-server, GemFire Server>>
 
-* <<mqtt_sink, MQTT>>
+* <<splunk-server, Splunk Server>>
 
-* <<router_sink, Dynamic Router>>
+* <<mqtt-sink, MQTT>>
+
+* <<dynamic-router, Dynamic Router>>
 
 See the section link:Creating-a-Sink-Module#creating-a-sink-module[Creating a Sink Module] for information on how to create sink modules using other Spring Integration Adapters.
 
-[[log_sinks]]
+[[log]]
 === Log
 
 Probably the simplest option for a sink is just to log the data. The `log` sink uses the application logger to output the data for inspection. The log level is set to `WARN` and the logger name is created from the stream name. To create a stream using a `log` sink you would use a command like
 
-  xd:> stream create --name mylogstream --definition "http --port=8000 | log"
+  xd:> stream create --name mylogstream --definition "http --port=8000 | log" --deploy
 
 You can then try adding some data. We've used the `http` source on port 8000 here, so run the following command to send a message
 
@@ -41,18 +43,26 @@ You can then try adding some data. We've used the `http` source on port 8000 her
 
 and you should see the following output in the XD container console.
 
-  13/06/07 16:12:18 WARN logger.mylogstream: hello
+  13/06/07 16:12:18 INFO sink.mylogstream: hello
 
-The logger name is the sink name prefixed with the string "logger.". The sink name is the same as the stream name by default, but you can set it by passing the `--name` parameter 
+The logger name is the sink name prefixed with the string `xd.sink.`. The sink name is the same as the stream name by default, but you can set it by passing the `--name` parameter 
 
-  xd:> stream create --name myotherlogstream --definition "http --port=8001 | log --name=mylogger"
+  xd:> stream create --name myotherlogstream --definition "http --port=8001 | log --name=mylogger" --deploy
 
-[[file_sinks]]
+The log level is `INFO` by default; this can be changed with the `--level` property (`FATAL`, `ERROR`, `WARN`, `INFO`, `DEBUG`, or `TRACE`)
+
+  xd:> stream create --name mylogstream --definition "http --port=8001 | log --level=WARN" --deploy
+
+By default, the message payload is logged; this can be changed with the `--expression` property (e.g. `payload.foo` to log some property `foo` of the payload, or `#root` to log the entire message)
+
+  xd:> stream create --name mylogstream --definition "http --port=8001 | log --expression=#root" --deploy
+
+[[file-sink]]
 === File Sink
 
 Another simple option is to stream data to a file on the host OS. This can be done using the `file` sink module to create a link:Streams#streams[stream].
 
-  xd:> stream create --name myfilestream --definition "http --port=8000 | file"
+  xd:> stream create --name myfilestream --definition "http --port=8000 | file" --deploy
 
 We've used the `http` source again, so run the following command to send a message
 
@@ -60,12 +70,15 @@ We've used the `http` source again, so run the following command to send a messa
 
 The `file` sink uses the stream name as the default name for the file it creates, and places the file in the `/tmp/xd/output/` directory.
 
-  $ less /tmp/xd/output/myfilestream
-  hello
+[source,bash]
+----
+$ less /tmp/xd/output/myfilestream
+hello
+----
 
-You can cutomize the behavior and specify the `name` and `dir` properties of the output file. For example
+You can cutomize the behavior and specify the `name` and `dir` options of the output file. For example
 
-  xd:> stream create --name otherfilestream --definition "http --port=8000 | file --name=myfile --dir=/some/custom/directory"
+  xd:> stream create --name otherfilestream --definition "http --port=8000 | file --name=myfile --dir=/some/custom/directory" --deploy
 
 ==== File with Options
 
@@ -73,120 +86,350 @@ The file sink, by default, will add a newline at the end of each line; the actua
 
 This can be disabled by using `--binary=true`.
 
-[[hdfs]]
+[[hadoop-hdfs]]
 === Hadoop (HDFS)
 
 
-If you do not have Hadoop installed, you can install Hadoop 1.1.2 as described in our link:Hadoop-Installation#installing-hadoop[separate guide]. Spring XD supports 4 Hadoop distributions, see link:Running-Distributed-Mode#using-hadoop[using Hadoop] for more information on how to start Spring XD to target a specific distribution.
+If you do not have Hadoop installed, you can install Hadoop as described in our link:Hadoop-Installation#installing-hadoop[separate guide]. Spring XD supports 4 Hadoop distributions, see link:Running-Distributed-Mode#using-hadoop[using Hadoop] for more information on how to start Spring XD to target a specific distribution.
 
 Once Hadoop is up and running, you can then use the `hdfs` sink when creating a link:Streams#streams[stream]
 
-  xd:> stream create --name myhdfsstream --definition "http --port=8000 | hdfs --rollover=10"
+  xd:> stream create --name myhdfsstream1 --definition "time | hdfs" --deploy
 
-Note that we've set the `rollover` parameter to a small value for this exercise. This is just to avoid buffering, so that we can actually see the data has made it into HDFS.
-
-As in the above examples, we've used the `http` source on port 8000, so we can post some data using the shell's built int http post command
-
-  xd:> http post --target http://localhost:8000 --data "hello"
-
-Which is the equivalent to using curl
-
-  $ curl -d "hello" http://localhost:8000
-
-Repeat the command a few times.
-
-You can then list the contents of the hadoop filesystem using the shell's built in hadoop fs commands.  You will first need to configure the shell to point to your name node using the hadoop config command
+In the above example, we've scheduled `time` source to automatically send ticks to `hdfs` once in every second. If you wait a little while for data to accumuluate you can then list can then list the files in the hadoop filesystem using the shell's built in hadoop fs commands.  Before making any access to HDFS in the shell you first need to configure the shell to point to your name node.  This is done using the `hadoop config` command.
 
     xd:>hadoop config fs --namenode hdfs://localhost:8020
 
-By default the hdfs protocol is used to access hadoop.  then list the contents of the root directory
+In this example the hdfs protocol is used but you may also use the webhdfs protocol.  Listing the contents in the output directory (named by default after the stream name) is done by issuing the following command.
 
-    xd:>hadoop fs ls /
-    Found 1 items
-    drwxr-xr-x   - mpollack supergroup          0 2013-07-30 02:34 /xd
-
-You should see that an `xd` directory has appeared in the root with a sub-directory named after our stream.  This is equivalent to using the hadoop command line utility
-
-  $ hadoop dfs -ls /xd
+  xd:>hadoop fs ls /xd/myhdfsstream1
   Found 1 items
-  drwxr-xr-x   - mpollack supergroup          0 2013-07-30 02:34 /xd
+  -rw-r--r--   3 jvalkealahti supergroup          0 2013-12-18 18:10 /xd/myhdfsstream1/myhdfsstream1-0.txt.tmp
 
-And there will be one or more log files in there depending how many times you ran the command to post the data
+While the file is being written to it will have the `tmp` suffix.  When the data written exceeds the rollover size (default 1GB) it will be renamed to remove the `tmp` suffix.  There are several options to control the in use file file naming options.  These are `--inUsePrefix` and `--inUseSuffix` set the file name prefix and suffix respectfully.  
 
-  xd:>hadoop fs ls /xd/myhdfsstream
+When you destroy a stream
+
+  xd:>stream destroy --name myhdfsstream1
+
+and list the stream directory again, in use file suffix doesn't exist anymore.
+
+  xd:>hadoop fs ls /xd/myhdfsstream1
+  Found 1 items
+  -rw-r--r--   3 jvalkealahti supergroup        380 2013-12-18 18:10 /xd/myhdfsstream1/myhdfsstream1-0.txt
+
+To list the list the contents of a file directly from a shell execute the hadoop cat command.
+
+  xd:> hadoop fs cat /xd/myhdfsstream1/myhdfsstream1-0.txt
+  2013-12-18 18:10:07
+  2013-12-18 18:10:08
+  2013-12-18 18:10:09
+  ...
+
+In the above examples we didn't yet go through why the file was written in a specific directory and why it was named in this specific way. Default location of a file is defined as `/xd/<stream name>/<stream name>-<rolling part>.txt`. These can be changed using options `--directory` and `--fileName` respectively. Example is shown below. 
+
+  xd:>stream create --name myhdfsstream2 --definition "time | hdfs --directory=/xd/tmp --fileName=data" --deploy
+  xd:>stream destroy --name myhdfsstream2
+  xd:>hadoop fs ls /xd/tmp
+  Found 1 items
+  -rw-r--r--   3 jvalkealahti supergroup        120 2013-12-18 18:31 /xd/tmp/data-0.txt
+
+It is also possible to control the size of a files written into HDFS. The `--rollover` option can be used to control when file currently being written is rolled over and a new file opened by providing the rollover size in bytes, kilobytes, megatypes, gigabytes, and terabytes.
+ 
+  xd:>stream create --name myhdfsstream3 --definition "time | hdfs --rollover=100" --deploy
+  xd:>stream destroy --name myhdfsstream3
+  xd:>hadoop fs ls /xd/myhdfsstream3
   Found 3 items
-  -rw-r--r--   3 mpollack supergroup         12 2013-07-30 02:34 /xd/myhdfsstream/myhdfsstream-0.log
-  -rw-r--r--   3 mpollack supergroup         12 2013-07-30 02:39 /xd/myhdfsstream/myhdfsstream-1.log
-  -rw-r--r--   3 mpollack supergroup          0 2013-07-30 02:39 /xd/myhdfsstream/myhdfsstream-2.log
+  -rw-r--r--   3 jvalkealahti supergroup        100 2013-12-18 18:41 /xd/myhdfsstream3/myhdfsstream3-0.txt
+  -rw-r--r--   3 jvalkealahti supergroup        100 2013-12-18 18:41 /xd/myhdfsstream3/myhdfsstream3-1.txt
+  -rw-r--r--   3 jvalkealahti supergroup        100 2013-12-18 18:41 /xd/myhdfsstream3/myhdfsstream3-2.txt
 
-You can examine the file contents using the shell's `hadoop fs cat` command
+Shortcuts to specify sizes other than bytes are written as `--rollover=64M`, `--rollover=512G` or `--rollover=1T`.
 
-  xd:>hadoop fs cat /xd/myhdfsstream/myhdfsstream-0.log
-  hello
-  hello
+The stream can also be compressed during the write operation. Example of this is shown below.
+
+  xd:>stream create --name myhdfsstream4 --definition "time | hdfs --codec=gzip" --deploy
+  xd:>stream destroy --name myhdfsstream4
+  xd:>hadoop fs ls /xd/myhdfsstream4
+  Found 1 items
+  -rw-r--r--   3 jvalkealahti supergroup         80 2013-12-18 18:48 /xd/myhdfsstream4/myhdfsstream4-0.txt.gzip
+
+From a native os shell we can use hadoop's fs commands and pipe data into gunzip. 
+
+  # bin/hadoop fs -cat /xd/myhdfsstream4/myhdfsstream4-0.txt.gzip | gunzip
+  2013-12-18 18:48:10
+  2013-12-18 18:48:11
+  ...
+
+Often a stream of data may not have a high enough rate to roll over files frequently, leaving the file in an opened state.  This prevents users from reading a consistent set of data when running mapreduce jobs.  While one can alleviate this problem by using a small rollover value, a better way is to use the `idleTimeout`  option that will automatically close the file if there was no writes during the specified period of time.   This feature is also useful in cases where burst of data is written into a stream and you'd like that data to become visible in HDFS.
+
+  xd:> stream create --name myhdfsstream5 --definition "http --port=8000 | hdfs --rollover=20 --idleTimeout=10000" --deploy
+
+In the above example we changed a source to `http` order to control what we write into a `hdfs` sink. We defined a small rollover size and a timeout of 10 seconds. Now we can simply post data into this stream via source end point using a below command.
+
+  xd:> http post --target http://localhost:8000 --data "hello"
+
+If we repeat the command very quickly and then wait for the timeout we should be able to see that some files are closed before rollover size was met and some were simply rolled because of a rollover size.
+
+  xd:>hadoop fs ls /xd/myhdfsstream5
+  Found 4 items
+  -rw-r--r--   3 jvalkealahti supergroup         12 2013-12-18 19:02 /xd/myhdfsstream5/myhdfsstream5-0.txt
+  -rw-r--r--   3 jvalkealahti supergroup         24 2013-12-18 19:03 /xd/myhdfsstream5/myhdfsstream5-1.txt
+  -rw-r--r--   3 jvalkealahti supergroup         24 2013-12-18 19:03 /xd/myhdfsstream5/myhdfsstream5-2.txt
+  -rw-r--r--   3 jvalkealahti supergroup         18 2013-12-18 19:03 /xd/myhdfsstream5/myhdfsstream5-3.txt
+
+Files can be automatically partitioned using a `partitionPath` expression. If we create a stream with `idleTimeout` and `partitionPath` with simple format `yyyy/MM/dd/HH/mm` we should see writes ending into its own files within every minute boundary.
+
+  xd:>stream create --name myhdfsstream6 --definition "time|hdfs --idleTimeout=10000 --partitionPath=dateFormat('yyyy/MM/dd/HH/mm')" --deploy
+
+Let a stream run for a short period of time and list files.
+
+  xd:>hadoop fs ls --recursive true --dir /xd/myhdfsstream6
+  drwxr-xr-x   - jvalkealahti supergroup          0 2014-05-28 09:42 /xd/myhdfsstream6/2014
+  drwxr-xr-x   - jvalkealahti supergroup          0 2014-05-28 09:42 /xd/myhdfsstream6/2014/05
+  drwxr-xr-x   - jvalkealahti supergroup          0 2014-05-28 09:42 /xd/myhdfsstream6/2014/05/28
+  drwxr-xr-x   - jvalkealahti supergroup          0 2014-05-28 09:45 /xd/myhdfsstream6/2014/05/28/09
+  drwxr-xr-x   - jvalkealahti supergroup          0 2014-05-28 09:43 /xd/myhdfsstream6/2014/05/28/09/42
+  -rw-r--r--   3 jvalkealahti supergroup        140 2014-05-28 09:43 /xd/myhdfsstream6/2014/05/28/09/42/myhdfsstream6-0.txt
+  drwxr-xr-x   - jvalkealahti supergroup          0 2014-05-28 09:44 /xd/myhdfsstream6/2014/05/28/09/43
+  -rw-r--r--   3 jvalkealahti supergroup       1200 2014-05-28 09:44 /xd/myhdfsstream6/2014/05/28/09/43/myhdfsstream6-0.txt
+  drwxr-xr-x   - jvalkealahti supergroup          0 2014-05-28 09:45 /xd/myhdfsstream6/2014/05/28/09/44
+  -rw-r--r--   3 jvalkealahti supergroup       1200 2014-05-28 09:45 /xd/myhdfsstream6/2014/05/28/09/44/myhdfsstream6-0.txt
 
 ==== HDFS with Options
 
 The HDFS Sink has the following options:
 
-newline:: whether to append a newline to the message payload *(default: `true`)*
-directory:: where to output the files in the Hadoop FileSystem *(default: `/xd/<streamname>`)*
-filename:: the base filename to use for the created files (a counter will be appended before the file extension). *(default: `<streamname>`)*
-suffix:: the file extension to use *(default: `log`)*
-rollover:: when to roll files over, expressed in bytes *(default: `1000000`, roughly 1MB)*
+directory:: Where to output the files in the Hadoop FileSystem *(default: `/xd/<streamname>`)*
+fileName:: The base filename to use for the created files (a counter will be appended before the file extension). *(default: `<streamname>`)*
+fileExtension:: The file extension to use *(default: `txt`)*
+rollover:: When to roll files over, expressed in bytes. Option can also expressed with a pattern as, `1M`, `1G`, `512G`, `1T` *(default: `1G`)*
+codec:: If compression is used for stream. Possible values are `gzip`, `snappy`, `bzip2`, `lzo`. *(default: `no compression`)* 
+idleTimeout::  Idle timeout in millis when Hadoop file resource is automatically closed. *(default: `0`, no timeout)*
+inUseSuffix:: Temporary file suffix indicating that file is currently written and in use. *(default: `.tmp`)*
+inUsePrefix:: Temporary file prefix indicating that file is currently written and in use. *(default: `none`)*
+overwrite:: Flag indicating if file resources in Hadoop is allowed to be overwritten. *(default: `false`)*
+fileUuid:: Flag indicating if filename should have automatically created uuid part in it. *(default: `false`)*
+partitionPath:: Partition path as SpEL exression. *(default: `none`)*
+fileOpenAttempts:: Maximum number of path open attempts. Attempt is either one rollover request or failed stream open request for a path(if other writer came up with a same path and already opened it). *(default: `10`)*
 
-[[jdbc_sink]]
+==== Partition Path Expression
+
+SpEL expression is evaluated against a Spring Messaging `Message` passed internally into a HDFS writer. This allows expression to use `headers` and `payload` from that message. While you could do a custom processing within a stream and add custom headers, `timestamp` is always going to be there. Data to be written is then available in a `payload`.
+
+===== Accessing Properties
+
+Using a `payload` simply returns whatever is currently being written. Access to headers is via `headers` property. Any other property is automatically resolved from headers if found. For example `headers.timestamp` is equivalent to `timestamp`.
+
+===== Custom Methods
+
+Addition to a normal SpEL functionality, few custom methods has been added to make it easier to build partition paths. These custom methods can be used to work with a normal partition concepts like `date formatting`, `lists`, `ranges` and `hashes`.
+
+====== path
+[source,text]
+----
+path(String... paths)
+----
+
+Concatenates paths together with a delimiter `/`. This method can be used to make the expression less verbose than using a native SpEL functionality to combine path parts together. To create a path `part1/part2`, expression `'part1' + '/' + 'part2'` is equivalent to `path('part1','part2')`.
+
+.Parameters
+paths:: Any number of path parts
+
+.Return Value
+Concatenated value of paths delimited with `/`.
+
+====== dateFormat
+[source,text]
+----
+dateFormat(String pattern)
+dateFormat(String pattern, Long epoch)
+dateFormat(String pattern, Date date)
+dateFormat(String pattern, String datestring)
+dateFormat(String pattern, String datestring, String dateformat)
+----
+
+Creates a path using date formatting. Internally this method delegates into `SimpleDateFormat` and needs a `Date` and a `pattern`. On default if no parameter used for conversion is given, `timestamp` is expected. Effectively `dateFormat('yyyy')` equals to `dateFormat('yyyy', timestamp)` or `dateFormat('yyyy', headers.timestamp)`.
+
+Method signature with three parameters can be used to create a custom `Date` object which is then passed to `SimpleDateFormat` conversion using a `dateformat` pattern. This is useful in use cases where partition should be based on a date or time string found from a payload content itself. Default `dateformat` pattern if omitted is `yyyy-MM-dd`.
+
+.Parameters
+pattern:: Pattern compatible with `SimpleDateFormat` to produce a final output.
+epoch:: Timestamp as `Long` which is converted into a `Date`.
+date:: A `Date` to be formatted.
+dateformat:: Secondary pattern to convert `datestring` into a `Date`.
+datestring:: `Date` as a `String`
+
+.Return Value
+A path part representation which can be a simple file or directory name or a directory structure.
+
+====== list
+[source,text]
+----
+list(Object source, List<List<Object>> lists)
+----
+
+Creates a partition path part by matching a `source` against a lists denoted by `lists`.
+
+Lets assume that data is being written and it's possible to extrace an `appid` either from headers or payload. We can automatically do a list based partition by using a partition method `list(headers.appid,{{'1TO3','APP1','APP2','APP3'},{'4TO6','APP4','APP5','APP6'}})`. This method would create three partitions, `1TO3_list`, `4TO6_list` and `list`. Latter is used if no match is found from partition lists passed to `lists`.
+
+.Parameters
+source:: An `Object` to be matched against `lists`.
+lists:: A definition of list of lists.
+
+.Return Value
+A path part prefixed with a matched key i.e. `XXX_list` or `list` if no match.
+
+====== range
+[source,text]
+----
+range(Object source, List<Object> list)
+----
+
+Creates a partition path part by matching a `source` against a list denoted by `list` using a simple binary search.
+
+The partition method takes a `source` as first argument and `list` as a second argument. Behind the scenes this is using jvm’s `binarySearch` which works on an `Object` level so we can pass in anything. Remember that meaningful range match only works if passed in `Object` and types in list are of same type like `Integer`. Range is defined by a binarySearch itself so mostly it is to match against an upper bound except the last range in a list. Having a list of `{1000,3000,5000}` means that everything above 3000 will be matched with 5000. If that is an issue then simply adding `Integer.MAX_VALUE` as last range would overflow everything above 5000 into a new partition. Created partitions would then be `1000_range`, `3000_range` and `5000_range`. 
+
+.Parameters
+source:: An `Object` to be matched against `list`.
+list:: A definition of list.
+
+.Return Value
+A path part prefixed with a matched key i.e. `XXX_range`.
+
+====== hash
+[source,text]
+----
+hash(Object source, int bucketcount)
+----
+
+Creates a partition path part by calculating hashkey using `source`s` `hashCode` and `bucketcount`. Using a partition method `hash(timestamp,2)` would then create partitions named `0_hash`, `1_hash` and `2_hash`. Number suffixed with `_hash` is simply calculated using `Object.hashCode() % bucketcount`.
+
+.Parameters
+source:: An `Object` which `hashCode` will be used.
+bucketcount:: A number of buckets
+
+.Return Value
+A path part prefixed with a hash key i.e. `XXX_hash`.
+
+[[hdfs-dataset-avroparquet]]
+=== HDFS Dataset (Avro/Parquet)
+
+The HDFS Dataset sink is used to store Java classes that are sent as the payload on the stream. It uses the http://kitesdk.org/[Kite SDK Data Module]'s Dataset implementation to store the payload data serialized in either Avro or Parquet format. The Avro schema is generated from the Java class that is persisted. For Parquet the Java object must follow JavaBean conventions with properties for any fields to be persisted. The fields can only be simple scalar values like Strings and numbers.
+
+The HDFS Dataset sink requires that you have a Hadoop installation that is based on Hadoop v2 (Hadoop 2.2.0, Pivotal HD 1.0, Cloudera CDH4 or Hortonworks HDP 2.0), see link:Running-Distributed-Mode#using-hadoop[using Hadoop] for more information on how to start Spring XD to target a specific distribution.
+
+Once Hadoop is up and running, you can then use the `hdfs-dataset` sink when creating a link:Streams#streams[stream]
+
+  xd:>stream create --name mydataset --definition "time | hdfs-dataset --batchSize=20" --deploy
+
+In the above example, we've scheduled `time` source to automatically send ticks to the `hdfs-dataset` sink once every second. The data will be stored in a directory named `/xd/<streamname>` by default, so in this example it will be `/xd/mydataset`. You can change this by supplying a `--directory` parameter. The Avro format is usd by default and the data files are stored in a sub-directory named after the payload Java class. In this example the stream payload is a String so the name of the data sub-directory is `string`. If you have multiple Java classes as payloads, each class will get its own sub-directory.
+
+Let the stream run for a minute or so. You can then list the contents of the hadoop filesystem using the shell's built in hadoop fs commands. You will first need to configure the shell to point to your name node using the hadoop config command. We use the hdfs protocol is to access the hadoop name node.
+
+    xd:>hadoop config fs --namenode hdfs://localhost:8020
+
+Then list the contents of the stream's data directory.
+
+  xd:>hadoop fs ls /xd/mydataset/string
+  Found 3 items
+  drwxr-xr-x   - trisberg supergroup          0 2013-12-19 12:23 /xd/mydataset/string/.metadata
+  -rw-r--r--   3 trisberg supergroup        202 2013-12-19 12:23 /xd/mydataset/string/1387473825754-63.avro
+  -rw-r--r--   3 trisberg supergroup        216 2013-12-19 12:24 /xd/mydataset/string/1387473846708-80.avro
+
+You can see that the sink has created two files containing the first two batches of 20 stream payloads each. There is also a `.metadata` directory created that contains the metadata that the Kite SDK Dataset implementation uses as well as the generated Avro schema for the persisted type. 
+
+  xd:>hadoop fs ls /xd/mydataset/string/.metadata
+  Found 2 items
+  -rw-r--r--   3 trisberg supergroup        136 2013-12-19 12:23 /xd/mydataset/string/.metadata/descriptor.properties
+  -rw-r--r--   3 trisberg supergroup          8 2013-12-19 12:23 /xd/mydataset/string/.metadata/schema.avsc
+
+
+Now destroy the stream. 
+
+  xd:>stream destroy --name mydataset
+
+==== HDFS Dataset with Options
+
+The HDFS Dataset Sink has the following options:
+
+batchSize:: The number of payload objects that will be stored in each write operation. *(default: `10000`)*
+directory:: Where the files will be written in the Hadoop FileSystem *(default: `/xd/<streamname>`)*
+idleTimeout::  Idle timeout in milliseconds for when the aggregated batch of payload objects will be written even if the batchSize has not been reached. *(default: `-1`, no timeout)*
+allowNullValues:: Whether to allow null values in fields of the Java class to be written to the sink. If this is set to true then each field in the generated schema will use a union of 'null' and the data type of the field. You can annotate fields in a POJO using Avro's `org.apache.avro.reflect.Nullable` annotation to create a schema using a union with 'null' for that field. *(default: `false`)*
+format:: The format to use when writing the dataset data. Options are `avro` and `parquet`. *(default: `avro`)*
+partitionPath:: This option lets you specify one or more paths that will be used to partition the files that the data is written to based on the content of the data. You can use any of the http://kitesdk.org/docs/0.11.0/apidocs/org/kitesdk/data/FieldPartitioner.html[FieldPartitioner]s that are available for the Kite SDK project. We simply pass in what is specified to create the corresponding partition strategy. You can separate multiple paths with a '/' character. The following partitioning functions are available:
+ * _year, month, day, hour, minute_ creates partitions based on the value of a timestamp and creates directories named like "YEAR=2014" (works well with fields of datatype long)
+   - specify function plus field name like: `year('timestamp')`
+ * _dateformat_ creates partitions based on a timestamp and a dateformat expression provided - creates directories based on the name provided (works well with fields of datatype long)
+   - specify function plus field name, a name for the partition and the date format like: `dateFormat('timestamp', 'Y-M', 'yyyyMM')`
+ * _range_ creates partitions based on a field value and the upper bounds for each bucket that is specified (works well with fields of datatype int and string)
+   - specify function plus field name and the upper bounds for each partition bucket like: `range('age',20,50,80,T(Integer).MAX_VALUE)` (Note that you can use SpEL expressions like we just did for the Integer.MAX_VALUE) 
+ * _identity_ creates partitions based on the exact value of a field (works well with fields of datatype string, long and int)
+   - specify function plus field name, a name for the partition, the type of the field (String or Integer) and the number of values/buckets for the partition like: `identity('region','R',T(String),10)`
+ * _hash_ creates partitions based on the hash calculated from the value of a field divided into a number of buckets that is specified (works well with all data types)
+   - specify function plus field name and number of buckets like: `hash('lastname',10)`
+
+Multiple expressions can be specified by separating them with a '/' like: `identity('region','R',T(String),10)/year('timestamp')/month('timestamp')`
+
+
+[[jdbc]]
 === JDBC
 
-The JDBC sink can be used to insert message payload data into a relational database table. By default it inserts the entire payload into an in-memory HSQLDB database table named after the stream name. To alter this behavior you should modify the 'config/jdbc.properties' file with the connection parameters you want to use. There is also a 'config/init_db.sql' file that contains the SQL statements used to initialize the database table. You can modify this file if you'd like to create the table when the sink starts or change the 'initializeDatabase' property to 'false' if the table already exists.
+The JDBC sink can be used to insert message payload data into a relational database table. By default it inserts the entire payload into a table named after the stream name in the HSQLDB database that XD uses to store metadata for batch jobs.  To alter this behavior, the jdbc sink accepts several options that you can pass using the `--foo=bar` notation in the stream, or link:Modules#module_values[change globally]. There is also a 'config/init_db.sql' file that contains the SQL statements used to initialize the database table. You can modify this file if you'd like to create a table with your specific layout when the sink starts. You should also change the 'initializeDatabase' property to 'true' to have this script execute when the sink starts up.
 
-The payload data will be inserted as-is if the 'columns' option is set to 'payload'. This is the default behavior.  If you specify any other column names the payload data will be assumed to be a JSON document that will be converted to a hash map. This hash map will be used to populate the data values for the SQL insert statement. A matching of column names with underscores like 'user_name' will match onto camel case style keys like 'userName' in the hash map.  There will be one insert statement executed for each message.
+The payload data will be inserted as-is if the 'names' option is set to 'payload'. This is the default behavior.  If you specify any other column names the payload data will be assumed to be a JSON document that will be converted to a hash map. This hash map will be used to populate the data values for the SQL insert statement. A matching of column names with underscores like 'user_name' will match onto camel case style keys like 'userName' in the hash map.  There will be one insert statement executed for each message.
 
 To create a stream using a `jdbc` sink relying on all defaults you would use a command like
 
-  xd:> stream create --name myjdbc --definition "time | jdbc"
+  xd:> stream create --name mydata --definition "time | jdbc --initializeDatabase=true" --deploy
 
-This will insert the time messages into a 'payload' column in a table named 'myjdbc'. Since the default is using an in-memory HSQLDB database we can't connect to this database instance from an external tool. In order to do that we need to alter the connection properties. We can either modify the 'config/jdbc.properties' file or provide the 'url' property when we create the stream. Here is an example of the latter:
+This will insert the time messages into a 'payload' column in a table named 'mydata'. Since the default is using the XD batch metadata HSQLDB database we can connect to this database instance from an external tool. After we let the stream run for a little while, we can connect to the database and look at the data stored in the database.
 
-  xd:> stream create --name mydata --definition "time | jdbc --url='jdbc:hsqldb:file:/tmp/xd/test'"
- 
-We let the stream run for a little while and then destroy it so we can look at the data stored in the database.
+You can query the database with your favorite SQL tool using the following database URL: `jdbc:hsqldb:hsql://localhost:9101/xdjob` with `sa` as the user name and a blank password. You can also use the HSQL provided SQL Tool (download from link:http://hsqldb.org/[HSQLDB]) to run a quick query from the command line:
 
-  xd:> stream destroy --name mydata
-
-You can use the above database URL from your favorite SQL tool or we can use the HSQL provided SQL Tool to run a quick query from the command line:
- 
-  $ java -cp $XD_HOME/lib/hsqldb-1.8.0.10.jar org.hsqldb.util.SqlTool --inlineRc url=jdbc:hsqldb:file:/tmp/xd/test,user=sa,password= --sql "select payload from mydata;"
+[source,bash]
+----
+$ java -cp ~/Downloads/hsqldb-2.3.0/hsqldb/lib/sqltool.jar org.hsqldb.cmdline.SqlTool --inlineRc url=jdbc:hsqldb:hsql://localhost:9101/xdjob,user=sa,password= --sql "select payload from mydata;"
+----
 
 This should result in something similar to the following output:
 
 ----
-2013-07-29 12:05:48
-2013-07-29 12:05:49
-2013-07-29 12:05:50
-2013-07-29 12:05:51
-2013-07-29 12:05:52
-2013-07-29 12:05:53
-2013-07-29 12:05:54
-2013-07-29 12:05:55
-2013-07-29 12:05:56
-2013-07-29 12:05:57	
-
-Fetched 10 rows.
+2014-01-06 09:33:25
+2014-01-06 09:33:26
+2014-01-06 09:33:27
+2014-01-06 09:33:28
+2014-01-06 09:33:29
+2014-01-06 09:33:30
+2014-01-06 09:33:31
+2014-01-06 09:33:32
+2014-01-06 09:33:33
+2014-01-06 09:33:34
+2014-01-06 09:33:35
+2014-01-06 09:33:36
+2014-01-06 09:33:37
 ----
+
+Now we can destroy the stream using:
+
+  xd:> stream destroy --name mydata
 
 ==== JDBC with Options
 
 The JDBC Sink has the following options:
 
-configProperties:: base name of properties file (in the config directory) containing configuration options for the sink. This file should contain the usual JDBC properties - driverClass, url, username, password *(default: `jdbc`)*
-initializeDatabase:: whether to initialize the database using the initializer script (the default property file jdbc.properties has this set to true) *(default: `false`)*
-initializerScript:: the file name for the script containing SQL statements used to initialize the database when the sink starts (will search config directory for this file) *(default: `init_db.sql`)*
-tablename:: the name of the table to insert payload data into *(default: `<streamname>`)*
-columns:: comma separated list of column names to include in the insert statement. Use 'payload' to include the entire message payload into a payload column. *(default: `payload`)*
+driverClassName:: the JDBC driver to use *(default: same as batch config)*
+url:: the JDBC URL for the database *(default: same as batch config)*
+username:: the JDBC usernmae *(default: same as batch config)*
+password:: the JDBC password *(default: same as batch config)*
+initializeDatabase:: whether to initialize the database using the initializer script *(default: `false`)*
+initializerScript:: the file name for the script containing SQL statements used to initialize the database when the sink starts (will search `config/` directory for this file) *(default: `init_db.sql`)*
+tableName:: the name of the table to insert payload data into *(default: `<streamname>`)*
+names:: comma separated list of column names to include in the insert statement. Use 'payload' to include the entire message payload into a payload column. *(default: `payload`)*
 
-[[tcp_sinks]]
-=== TCP
+[[tcp-sink]]
+=== TCP Sink
 
 The TCP Sink provides for outbound messaging over TCP.
 
@@ -194,11 +437,14 @@ The following examples use `netcat` (linux) to receive the data; the equivalent 
 
 First, start a netcat to receive the data, and background it
 
-     $ netcat -l 1234 &
+[source,bash]
+----
+$ netcat -l 1234 &
+----
 
 Now, configure a stream
 
-     xd:> stream create --name tcptest --definition "time --interval=3 | tcp"
+     xd:> stream create --name tcptest --definition "time --interval=3 | tcp" --deploy
 
 This sends the time, every 3 seconds to the default tcp Sink, which connects to port `1234` on `localhost`.
 
@@ -257,11 +503,14 @@ L4:: data preceded by a four byte (signed) length field (up to 2^31^-1 bytes)
 
 Start netcat in the background and redirect the output to a file `foo`
 
-     $ netcat -l 1235 > foo &
+[source,bash]
+----
+$ netcat -l 1235 > foo &
+----
 
 Create the stream, using the `L4` encoder
 
-     xd:> stream create --name tcptest --definition "time --interval=3 | tcp --encoder=L4 --port=1235"
+     xd:> stream create --name tcptest --definition "time --interval=3 | tcp --encoder=L4 --port=1235" --deploy
 
 Destroy the stream
 
@@ -269,6 +518,7 @@ Destroy the stream
 
 Check the output
 
+[source,bash]
 ----
 $ hexdump -C foo
 00000000  00 00 00 1c 54 68 75 20  4d 61 79 20 33 30 20 31  |....Thu May 30 1|
@@ -281,14 +531,14 @@ $ hexdump -C foo
 
 Note the 4 byte length field preceding the data generated by the `L4` encoder.
 
-[[mail_sink]]
+[[mail]]
 === Mail
 
 The "mail" sink allows sending of messages as emails, leveraging Spring Integration mail-sending channel adapter. Please refer to Spring Integration documentation for the details, but in a nutshell, the sink is able to handle String, byte[] and MimeMessage messages out of the box.
 
 Here is a simple example of how the mail module is used:
 
-  xd:> stream create mystream --definition "http | mail --to='"your.email@gmail.com"' --host=your.imap.server --subject=payload+' world'"
+  xd:> stream create mystream --definition "http | mail --to='"your.email@gmail.com"' --host=your.imap.server --subject=payload+' world'" --deploy
 
 Then,
 
@@ -296,7 +546,7 @@ Then,
 
 You would then receive an email whose body contains "Hello" and whose subject is "Hellow world". Of special attention here is the way you need to escape strings for most of the parameters, because they're actually SpEL expressions (so here for example, we used a String literal for the `to` parameter).
 
-The full list of options available to the mail module is below (note that most of these options can be set once and for all in the `mail.properties` file):
+The full list of options available to the mail module is below:
 
   to:: The primary recipient(s) of the email. *(default: `null`, SpEL Expression)*
   from:: The sender address of the email. *(default: `null`, SpEL Expression)*
@@ -312,7 +562,7 @@ The full list of options available to the mail module is below (note that most o
     
 
 
-[[rabbit_sink]]
+[[rabbitmq]]
 === RabbitMQ
 
 The "rabbit" sink enables outbound messaging over RabbitMQ.
@@ -321,7 +571,7 @@ The following example shows the default settings.
 
 Configure a stream:
 
-     xd:> stream create --name rabbittest --definition "time --interval=3 | rabbit"
+     xd:> stream create --name rabbittest --definition "time --interval=3 | rabbit" --deploy
 
 This sends the time, every 3 seconds to the default (no-name) Exchange for a RabbitMQ broker running on localhost, port 5672.
 
@@ -335,42 +585,48 @@ To destroy the stream, enter the following at the shell prompt:
 
 The RabbitMQ Sink has the following options
 
-host:: the host (or IP Address) to connect to *(default: `localhost` unless `rabbit.hostname` has been overridden in `rabbit.properties`)*
-port:: the port on the `host` *(default: `5672` unless `rabbit.port` has been overridden in `rabbit.properties`)*
-vhost:: the virtual host *(default: `/` unless `rabbit.vhost` has been overridden in `rabbit.properties`)*
+username:: the username to connect to the RabbitMQ broker *(default: `guest`)*
+password:: the password to connect to the RabbitMQ broker *(default: `guest`)*
+host:: the host (or IP Address) to connect to *(default: `localhost`)*
+port:: the port on the `host` *(default: `5672`)*
+vhost:: the virtual host *(default: `/`)*
 exchange:: the Exchange on the RabbitMQ broker to which messages should be sent *(default: `` (empty: therefore, the default no-name Exchange))*
-routingKey:: the routing key to be passed with the message *(default: <streamname>)*
+routingKey:: the routing key to be passed with the message. Note: If the routing key is not passed with the message and simply be a string literal (like the queue name), please make sure to specify it as SpEL literal. *(default: <streamname>)*
 
-Note: the `rabbit.properties` file referred to above is located within the `XD_HOME/config` directory.
+Also, if the routingKey is specified as string literal, the SpEL literal needs to be specified like this:
 
-[[gemfire]]
+   xd:> stream create rabbitSinkStream --definition "http | rabbit --routingKey='\"myqueue\"'" --deploy
+
+[[gemfire-server]]
 === GemFire Server
 
-Currently XD supports GemFire's client-server topology. A sink that writes data to a GemFire cache requires a cache server to be running in a separate process and its host and port must be known (NOTE: GemFire locators are not supported yet).  The XD distribution includes a GemFire server executable suitable for development and test purposes. It is made available under GemFire's development license and is limited to 3 nodes. Modules that write to GemFire create a client cache and client region. No data is cached on the client.
+Currently XD supports GemFire's client-server topology. A sink that writes data to a GemFire cache requires at least one  cache server to be running in a separate process and may also be configured to use a Locator. While Gemfire configuration is outside of the scope of this document, details are covered in the https://www.vmware.com/support/pubs/vfabric-gemfire.html[GemFire Product documentation]. The XD distribution includes a standalone GemFire server executable suitable for development and test purposes and bootstrapped using a Spring configuration file provided as a command line argument. The GemFire jar is distributed freely under GemFire's development license and is subject to the license's terms and conditions. Sink modules provided with the XD distrubution that write data to GemFire create a client cache and client region. No data is cached on the client.
 
 ==== Launching the XD GemFire Server
 
-
-A GemFire Server is included in the Spring XD distribution. To start the server. Go to the XD install directory:
+To start the GemFire cache server GemFire Server included in the Spring XD distribution, go to the XD install directory:
 
    $cd gemfire/bin
    $./gemfire-server ../config/cq-demo.xml
 
-The command line argument is the location of a Spring file with a configured cache server. A sample cache configuration is provided https://github.com/SpringSource/spring-xd/blob/master/spring-xd-gemfire-server/config/cq-demo.xml[cq-demo.xml] located in the `config` directory. This starts a server on port 40404 and creates a region named _Stocks_. A Logging cache listener is configured for the region to log region events. 
+The command line argument is the path of a Spring Data Gemfire configuration file with including a configured cache server and one or more regions. A sample cache configuration is provided https://github.com/SpringSource/spring-xd/blob/master/spring-xd-gemfire-server/config/cq-demo.xml[cq-demo.xml] located in the `config` directory. Note that Spring interprets the path as a relative path unless it is explicitly preceded by `file:`. The sample configuration starts a server on port 40404 and creates a region named _Stocks_. 
 
 ==== Gemfire sinks
 
-There are 2 implementation of the gemfire sink: _gemfire-server_ and _gemfire-json-server_. They are identical except the latter converts JSON string payloads to a JSON document format  proprietary to GemFire and provides JSON field access and query capabilities. If you are not using JSON, the gemfire-server module will write the payload using java serialization to the configured region. Either of these modules accepts the following attributes:
+There are 2 implementation of the gemfire sink: _gemfire-server_ and _gemfire-json-server_. They are identical except the latter converts JSON string payloads to a JSON document format proprietary to GemFire and provides JSON field access and query capabilities. If you are not using JSON, the gemfire-server module will write the payload using java serialization to the configured region. Either of these modules accepts the following attributes:
 
 regionName:: the name of the GemFire region. This must be the name of a region configured for the cache server. This module creates the corresponding client region. *(default: `<streamname>`)*
 keyExpression:: A SpEL expression which is evaluated to create a cache key. Typically, the key value is derived from the payload. *(default: `<streamname>`*, which will overwrite the same entry for every message received on the stream)
-gemfireHost:: The host name or IP address of the cache server *(default: `localhost`)*
-gemfirePort:: The TCP port number of the cache server *(default: `40404`)*
+host:: The host name or IP address of the cache server or locator *(default: `localhost`)*
+port:: The TCP port number of the cache server or locator *(default: `40404`)*
+useLocator:: A boolean flag indicating that the above host and port refer to a locator *(default: `false`)* 
+
+NOTE: The locator option is mostly intended for integration with an existing GemFire installation in which the cache servers are configured to use locators in accordance with best practice. While GemFire supports configuration of multiple locators for failover, this is currently not supported in XD. However, using a single virtual IP backed by hardware routers for failover has proven to be an effective and simpler alternative. 
 
 ==== Example
 Suppose we have a JSON document containing a stock price:
 
-      {"symbol":"VMW", "price":73} 
+      {"symbol":"FAKE", "price":73} 
 
 We want this to be cached using the stock symbol as the key. The stream definition is:
 
@@ -378,17 +634,19 @@ We want this to be cached using the stock symbol as the key. The stream definiti
 
 The keyExpression is a SpEL expression that depends on the payload type. In this case, _com.gemstone.org.json.JSONObject. JSONObject_ which  provides the _getField_ method. To run this example:
 
-    xd:> stream create --name stocks --definition "http --port=9090 | gemfire-json-server --regionName=Stocks --keyExpression=payload.getField('symbol')"
+    xd:> stream create --name stocks --definition "http --port=9090 | gemfire-json-server --regionName=Stocks --keyExpression=payload.getField('symbol')" --deploy
     
-    xd:> http post --target http://localhost:9090 --data "{"symbol":"VMW","price":73}"
+    xd:> http post --target http://localhost:9090 --data {"symbol":"FAKE","price":73}
 
-This will write an entry to the GemFire _Stocks_ region with the key _VMW_.  Please do not put spaces when separating the JSON key-value pairs, only a comma. 
+This will write an entry to the GemFire _Stocks_ region with the key _FAKE_.  Please do not put spaces when separating the JSON key-value pairs, only a comma. 
 
 You should see a message on STDOUT for the process running the GemFire server like:
 
-    INFO [LoggingCacheListener] - updated entry VMW
+    INFO [LoggingCacheListener] - updated entry FAKE
 
-[[splunk]]
+NOTE: In order to use locators you must add the `use-locator` to the active profile via server.yml or the spring.profiles_active environment variable.   
+
+[[splunk-server]]
 === Splunk Server
 A http://www.splunk.com/[Splunk] sink that writes data to a TCP Data Input type for Splunk. 
 
@@ -396,7 +654,7 @@ A http://www.splunk.com/[Splunk] sink that writes data to a TCP Data Input type 
 The Splunk sink converts an object payload to a string using the object’s toString method and then converts this to a SplunkEvent that is sent via TCP to Splunk.  The module accepts the following attributes:
 
 host::
-The host name or IP address of the Splunk server *(default: `localhost`)
+The host name or IP address of the Splunk server *(default: `localhost`)*
 port::
 The TCP port number of the Splunk Server *(default: `8089`)*
 username::
@@ -420,32 +678,26 @@ The TCP port number to where XD will send the data *(default: `9500`)*
 ==== Example
 An example stream would be to take data from a twitter search and push it through to a splunk instance.
 
-    xd:> stream create --name springone2gx --definition "twittersearch --consumerKey= --consumerSecret= --query='#LOTR' | splunk"
+    xd:> stream create --name springone2gx --definition "twittersearch --consumerKey= --consumerSecret= --query='#LOTR' | splunk" --deploy
 
-[[mqtt_sink]]
-=== MQTT
+[[mqtt-sink]]
+=== MQTT Sink
 The mqtt sink connects to an mqtt server and publishes telemetry messages.
 
 ==== Options
 
-The folllowing options are configured in mqtt.properties in XD_HOME/config
 
-    mqtt.url=tcp://localhost:1883
-    mqtt.default.client.id=xd.mqtt.client.id
-    mqtt.username=guest
-    mqtt.password=guest
-    mqtt.default.topic=xd.mqtt.test
+The defaults are set up to connect to the RabbitMQ MQTT adapter on localhost:
 
-The defaults are set up to connect to the RabbitMQ MQTT adapter on localhost.
+url:: location of the mqtt broker *(default: `tcp://localhost:1883`)*
+clientId:: identifies the client *(default: `xd.mqtt.client.id.snk`)*
+username:: the username to use when connecting to the broker *(default: `guest`)*
+password:: the password to use when connecting to the broker *(default: `guest`)*
+topic:: the topic to which the sink will publish *(default: `xd.mqtt.test`)*
+qos:: the Quality of Service *(default: `1`)*
+retained:: whether the retained flag is set *(default: `false`)*
 
-Note that the client id must be no more than 19 characters; this is because `.snk` is added and the id must be no more than 23 characters.
-
-clientId:: Identifies the client - overrides the default above.
-topic:: The topic to which the sink will publish - overrides the default above.
-qos:: The Quality of Service (default: 1)
-retained:: Whether the retained flag is set (default: false)
-
-[[router_sink]]
+[[dynamic-router]]
 === Dynamic Router
 
 The Dynamic Router support allows for routing Spring XD messages to *named channels* based on the evaluation of SpEL expressions or Groovy Scripts.
@@ -455,13 +707,13 @@ The Dynamic Router support allows for routing Spring XD messages to *named chann
 In the following example, 2 streams are created that listen for message on the *foo* and the *bar* channel. Furthermore, we create a stream that receives messages via HTTP and then delegates the received messages to a router:
 
 ----
-xd:>stream create f --definition "queue:foo > transform --expression=payload+'-foo' | log"
+xd:>stream create f --definition "queue:foo > transform --expression=payload+'-foo' | log" --deploy
 Created new stream 'f'
 
-xd:>stream create b --definition "queue:bar > transform --expression=payload+'-bar' | log"
+xd:>stream create b --definition "queue:bar > transform --expression=payload+'-bar' | log" --deploy
 Created new stream 'b'
 
-xd:>stream create r --definition "http | router --expression=payload.contains('a')?'queue:foo':'queue:bar'"
+xd:>stream create r --definition "http | router --expression=payload.contains('a')?'queue:foo':'queue:bar'" --deploy
 Created new stream 'r'
 ----
 
@@ -480,8 +732,8 @@ xd:>http post --data "b"
 In the server log you should see the following output:
 
 ----
-11:54:19,868  WARN ThreadPoolTaskScheduler-1 logger.f:145 - a-foo
-11:54:25,669  WARN ThreadPoolTaskScheduler-1 logger.b:145 - b-bar
+11:54:19,868  WARN ThreadPoolTaskScheduler-1 sink.f:145 - a-foo
+11:54:25,669  WARN ThreadPoolTaskScheduler-1 sink.b:145 - b-bar
 ----
 
 For more information, please also consult the Spring Integration Reference manual: http://static.springsource.org/spring-integration/reference/html/messaging-routing-chapter.html#router-namespace particularly the section "Routers and the Spring Expression Language (SpEL)".	
@@ -504,13 +756,13 @@ else {
 Now we create the following streams:
 
 ----
-xd:>stream create f --definition ":foo > transform --expression=payload+'-foo' | log"
+xd:>stream create f --definition ":foo > transform --expression=payload+'-foo' | log" --deploy
 Created new stream 'f'
 
-xd:>stream create b --definition ":bar > transform --expression=payload+'-bar' | log"
+xd:>stream create b --definition ":bar > transform --expression=payload+'-bar' | log" --deploy
 Created new stream 'b'
 
-xd:>stream create g --definition "http | router --script='file:/my/path/router.groovy'"
+xd:>stream create g --definition "http | router --script='file:/my/path/router.groovy'" --deploy
 ----
 
 Now post some data to the HTTP source:
@@ -529,9 +781,9 @@ In the server log you should see the following output:
 
 ----
 Groovy processing payload 'a'
-11:29:27,274  WARN ThreadPoolTaskScheduler-1 logger.f:145 - a-foo
+11:29:27,274  WARN ThreadPoolTaskScheduler-1 sink.f:145 - a-foo
 Groovy processing payload 'b'
-11:34:09,797  WARN ThreadPoolTaskScheduler-1 logger.b:145 - b-bar
+11:34:09,797  WARN ThreadPoolTaskScheduler-1 sink.b:145 - b-bar
 ----
 
 [NOTE]
