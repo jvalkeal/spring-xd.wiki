@@ -1,0 +1,14 @@
+=== Using Kerberized Hadoop
+
+If you have enabled Kerberos security in your Hadoop cluster it is possible to connect XD Shell, hdfs and hdfs-dataset sinks to it.
+
+.hadoop.properties
+[source,text]
+----
+hadoop.security.authorization=true
+hadoop.security.authentication=kerberos
+dfs.namenode.kerberos.principal=hdfs/host@LOCALDOMAIN
+yarn.resourcemanager.principal=yarn/host@LOCALDOMAIN
+spring.hadoop.userKeytab=/path/to/user.keytab
+spring.hadoop.userPrincipal=user/host
+----
