@@ -1,4 +1,4 @@
-=== Using Kerberized Hadoop
+=== Connecting to Kerberized Hadoop
 
 If you have enabled Kerberos security in your Hadoop cluster it is possible to connect XD Shell, hdfs and hdfs-dataset sinks to it.
 
@@ -13,4 +13,11 @@ spring.hadoop.userKeytab=/path/to/user.keytab
 spring.hadoop.userPrincipal=user/host
 ----
 
-Principals for `dfs.namenode.kerberos.principal` and `yarn.resourcemanager.principal` would equal what are in use in Hadoop cluster. If you want to avoid running kerberos login commands manually, use `spring.hadoop.userKeytab` and `sprin.hadoop.userPrincipal` propertys respectively.
+For both XD Container and XD Shell the config file is `config/hadoop.properties`. 
+
+==== Setting Principals
+Principals for `dfs.namenode.kerberos.principal` and `yarn.resourcemanager.principal` would equal what are in use in Hadoop cluster. 
+
+==== Automatic Login
+If you want to avoid running kerberos login commands manually, use `spring.hadoop.userKeytab` and `sprin.hadoop.userPrincipal` propertys respectively. Path to your kerberos keytab file needs to be a fully qualified path in your file system. Essentially this is a model used by internal Hadoop components to do automatic Kerberos login.
+
