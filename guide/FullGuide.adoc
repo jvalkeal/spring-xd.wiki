@@ -1,119 +1,78 @@
 // Main entry point for docbook generation.
 // This should mirror the _Sidebar file, used for
-// viewing online on github. Note that GH adds filename
-// as h1 title, which asciidoctor does not, hence the '== Title' here (which render as sect1 in docbook)
+// viewing online on github. 
 
 = Spring XD Guide
-Mark Fisher ; Mark Pollack ; David Turanski ; Gunnar Hillert ; Eric Bottard ; Gary Russell ; Ilayaperumal Gopinathan ; Jennifer Hickey ; Michael Minella ; Luke Taylor ; Thomas Risberg ; Winston Koh
+Mark Fisher; Mark Pollack; David Turanski; Gunnar Hillert; Eric Bottard; Patrick Peralta, Gary Russell; Ilayaperumal Gopinathan; Jennifer Hickey; Michael Minella; Luke Taylor; Thomas Risberg; Glenn Renfro; Janne Valkealahti; Thomas Darimont; Dave Syer; Jon Brisbin; Andy Clement; Marius Bogoevici;
 :appversion: 1.0 (wiki)
 ifndef::host-github[:ext-relative: {outfilesuffix}]
 {appversion}
 :doctype: book
 
 = Reference Guide
-[[introduction]]
-== Introduction
 include::Introduction.asciidoc[]
-
-[[getting-started]]
-== Getting Started
 include::Getting-Started.asciidoc[]
-
-[[running-distributed-mode]]
-== Running in Distributed Mode
 include::Running-Distributed-Mode.asciidoc[]
-
-[[architecture]]
-== Architecture
+include::Running-on-YARN.asciidoc[]
+include::Application-Configuration.asciidoc[]
+include::DSL-Reference.asciidoc[]
+include::Shell.asciidoc[Interactive Shell][]
+include::AdminUI.asciidoc[]
 include::Architecture.asciidoc[]
-
-[[streams]]
-== Streams
+include::XD-Distributed-Runtime.asciidoc[]
+include::Batch-Jobs.asciidoc[]
 include::Streams.asciidoc[]
-
-[[modules]]
-== Modules
 include::Modules.asciidoc[]
-
-[[sources]]
-== Sources
 include::Sources.asciidoc[]
-
-[[processors]]
-== Processors
 include::Processors.asciidoc[]
-
-[[sinks]]
-== Sinks
 include::Sinks.asciidoc[]
-
-[[taps]]
-== Taps
 include::Taps.asciidoc[]
-
-[[type-conversion]]
-== Type Conversion
+include::Analytics.asciidoc[]
+include::Tuples.asciidoc[]
 include::Type-conversion.asciidoc[]
 
-[[batch]]
-== Batch Jobs
-include::Batch-Jobs.asciidoc[]
-
-[[analytics]]
-== Analytics
-include::Analytics.asciidoc[]
-
-[[dsl-reference]]
-== DSL Reference
-include::DSL-Reference.asciidoc[]
-
-[[tuples]]
-== Tuples
-include::Tuples.asciidoc[]
-
-[[samples]]
-== Samples 
+[[developing-modules-and-extensions]]
+= Developing Modules and Extensions
+include::Creating-a-Source-Module.asciidoc[]
+include::Creating-a-Data-Stream-Processor-Module.asciidoc[]
+include::Creating-a-Processor-Module.asciidoc[]
+include::Creating-a-Sink-Module.asciidoc[]
+include::Creating-a-Job-Module.asciidoc[]
+include::Creating-a-Python-Module.asciidoc[]
+include::ModuleOptionsMetadata.asciidoc[]
+include::Extending-XD.asciidoc[Extending Spring XD][]
 include::Samples.asciidoc[]
 
-[[adminui]]
-== Admin UI 
-include::AdminUI.asciidoc[]
+[[configuration-guidelines]]
+= Configuration Guidelines
+include::Configuration-Guidelines-Overview.asciidoc[]
+include::Deployment.asciidoc[]
+include::MessageBus.asciidoc[]
+
+= Administration
+include::Monitoring-and-Management.asciidoc[]
+include::REST-API.asciidoc[]
+include::Java-API.asciidoc[]
 
 = Appendices
-[[installing-hadoop]]
 [appendix]
-== Installing Hadoop
 include::Hadoop-Installation.asciidoc[]
 
 [appendix]
-[[creating-a-source-module]]
-== Creating a Source Module
-include::Creating-a-Source-Module.asciidoc[]
-
-[appendix]
-[[creating-a-processor-module]]
-== Creating a Processor Module
-include::Creating-a-Processor-Module.asciidoc[]
-
-[appendix]
-[[creating-a-sink-module]]
-== Creating a Sink Module
-include::Creating-a-Sink-Module.asciidoc[]
-
-[appendix]
-[[module-options-metadata]]
-== Providing Module Options Metadata
-include::ModuleOptionsMetadata.asciidoc[]
-
-[appendix]
-[[building-spring-xd]]
-== Building Spring XD 
 include::Building-Spring-XD.asciidoc[]
 
-// The following is generated at release-time
-// As a consequence, it needs not be present in the _Sidebar file
 [appendix]
-[[shell-command-reference]]
-== XD Shell Command Reference
+include::Using-MQTT-On-XD.asciidoc[]
+
+// The following is generated at release-time
+[appendix]
 include::ShellReference.asciidoc[]
+
+[appendix]
+include::Hadoop-Kerberos.asciidoc[]
+
+
+
+
+
 

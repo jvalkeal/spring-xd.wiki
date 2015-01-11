@@ -1,194 +1,209 @@
+[[creating-a-source-module]]
+ifndef::env-github[]
+== Creating a Source Module
+endif::[]
+
 === Introduction
 
-As outlined in the link:Modules#modules[modules] document, XD currently supports 3 types of modules: source, sink, and processor. This document walks through creation of a custom source module.
+As outlined in the link:Modules#modules[modules] document, Spring XD currently supports four types of modules: source, sink, and processor for stream processing and job for batch processing.  This document walks through the creation of a custom source module.
 
-The first module in a link:Streams#streams[stream] is always a source. Source modules are built with Spring Integration and are typically very fine-grained. A module of type _source_ is responsible for placing a message on a channel named _output_. This message can then be consumed by the other processor and sink modules in the stream. A source module is typically fed data by an inbound channel adapter, configured with a poller.
+The first module in a link:Streams#streams[stream] is always a source. Source modules are built with Spring Integration. A module of type _source_ is responsible for producing messages on a channel named _output_. This message can then be consumed by the downstream modules in the stream. A source module is often fed data by an inbound channel adapter, configured with a poller.
 
-Spring Integration provides a number of adapters out of the box to support various transports, such as JMS, File, HTTP, Web Services, Mail, and more. You can typically create a source module that uses these inbound channel adapters by writing just a single Spring application context file.
+Spring Integration provides a number of adapters out of the box to integrate with various transports and data stores, such as JMS, File, HTTP, Web Services, Mail, and more. Typically, it is straightforward to create a source module using an existing inbound channel adapter.
 
-These steps will demonstrate how to create and deploy a source module using the Spring Integration Feed Inbound Channel Adapter.
+This describes how to create and register a source module using the http://docs.spring.io/spring-integration/reference/html/feed.html#feed-inbound-channel-adapter[Spring Integration Feed Inbound Channel Adapter]. The complete code for this example is in the https://github.com/spring-projects/spring-xd-samples/blob/master/rss-feed-source/[rss-feed-source] sample project.
 
 === Create the module Application Context file
-Create the Inbound Channel Adapter in a file called _feed.xml_:
+Configure the inbound channel adapter in a file called https://github.com/spring-projects/spring-xd-samples/blob/master/rss-feed-source/src/main/resources/config/spring-module.xml[spring-module.xml]:
 
 [source,xml]
 ----
-<?xml version="1.0" encoding="UTF-8"?>
-<beans xmlns="http://www.springframework.org/schema/beans"
-	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" 
-	xmlns:int="http://www.springframework.org/schema/integration"
-	xmlns:int-feed="http://www.springframework.org/schema/integration/feed"
-	xsi:schemaLocation="http://www.springframework.org/schema/beans
-		http://www.springframework.org/schema/beans/spring-beans.xsd
-		http://www.springframework.org/schema/integration
-		http://www.springframework.org/schema/integration/spring-integration.xsd
-		http://www.springframework.org/schema/integration/feed
-		http://www.springframework.org/schema/integration/feed/spring-integration-feed.xsd">
+<beans...>
 
-	<int-feed:inbound-channel-adapter  channel="output" url="http://feeds.bbci.co.uk/news/rss.xml">
-		<int:poller fixed-rate="5000" max-messages-per-poll="100" />
+	<int-feed:inbound-channel-adapter id="xdFeed" channel="output" url="${url}" auto-startup="false" >
+		<int:poller fixed-rate="${fixedRate}" max-messages-per-poll="${maxMessagesPerPoll}" />
 	</int-feed:inbound-channel-adapter>
 	
 	<int:channel id="output"/>
 </beans>
 ----
 
-The adapter is configured to poll the BBC News Feed every 5 seconds.  Once an item is found, it will create a message with a SyndEntryImpl domain object payload and write it to a message channel called _output_. The name _output_ should be used by convention so that your source module can easily be combined with any processor and sink module in a stream.
+The adapter is configured to poll a feed at a fixed rate (e.g., every 5 seconds). Note that `auto-startup` is set to `false`. This is a requirement for Spring XD modules. When a stream is deployed, the Spring XD runtime will create and start the modules in the correct order to ensure that everything is initialized before the source starts streaming messages. When an RSS Entry is retreived, it will create a message with a `com.rometools.rome.feed.synd.SyndEntry` payload type and send it to a message channel called _output_. The name _output_ is a Spring XD convention indicating the module's output channel. Any messages on the output channel will be consumed by the downstream processor or sink in a stream used by this module.
 
-==== Make the module configurable
-Users may want to pull data from feeds other than BBC News. Spring XD will automatically make a PropertyPlaceholderConfigurer available to your application context. You can simply reference property names and users can then pass in values when creating a link:Streams#streams[stream] using the DSL.
+The module is configurable so that it may pull data from any feed URL, such as `http://feeds.bbci.co.uk/news/rss.xml`. Spring XD will automatically register a PropertyPlaceholderConfigurer in the module's application context. These properties correspond to module options defined for this module (discussed below). Users supply option values when creating a link:Streams#streams[stream] using the DSL.
+
+Users must provide a _url_ option value when creating a stream that uses this source. The polling rate and maximum number of entries retrieved for each poll are also configurable and for these properties we should provide reasonable default values. In https://github.com/spring-projects/spring-xd-samples/blob/master/rss-feed-source/src/main/resources/config/spring-module.properties[spring-module.properties], you provide Module Option Metadata including a description, type, and optional default value, corresponding to each property. Module option metadata supports features like auto-completion in the Spring XD shell and option validation:
+
+----
+options.url.description = the URL of the RSS feed
+options.url.type = java.lang.String
+
+options.fixedRate.description = the fixed rate polling interval specified in milliseconds
+options.fixedRate.default = 5000
+options.fixedRate.type = int
+
+options.maxMessagesPerPoll.description = the maximum number of messages per poll
+options.maxMessagesPerPoll.default = 100
+options.maxMessagesPerPoll.type = int
+----
+
+Alternately, you can write a POJO to define the metadata. Using a Java class provides better validation along with additional features and requires that the class be packaged as part of the module.  See link:ModuleOptionsMetadata#module-options-metadata[Module Options Metadata] for more details.
+
+=== Create a Module Project
+
+This section covers setup of a standalone project containing the module configuration and some code for testing the module. Create a project using maven and import it into an IDE such as STS, Eclipse, or IDEA. Take a look at the https://github.com/spring-projects/spring-xd-samples/blob/master/rss-feed-source/pom.xml[pom] file for this example. You will see it declares `spring-xd-module-parent` as its parent and declares a dependency on `spring-integration-feed` which provides the inbound channel adapter. The parent pom provides everything else you need. We also need to configure repositories to access the parent pom and any other dependencies. The required https://github.com/spring-projects/spring-xd-samples/blob/master/rss-feed-source/src/main/resources/config/spring-module.xml[spring-module.xml] containing the bean definitions and https://github.com/spring-projects/spring-xd-samples/blob/master/rss-feed-source/src/main/resources/config/spring-module.properties[spring-module.properties] files are located in `src\main\resources\config`. In this case, we have elected to use a custom transformer to convert the output of the feed inbound adapter to a JSON string. 
 
 [source,xml]
 ----
-<int-feed:inbound-channel-adapter  channel="output" url="${url:http://feeds.bbci.co.uk/news/rss.xml}">
-  <int:poller fixed-rate="5000" max-messages-per-poll="100" />
-</int-feed:inbound-channel-adapter>
-----
+<beans ...>
+	<int-feed:inbound-channel-adapter id="xdFeed" channel="to.json" url="${url}" auto-startup="false">
+		<int:poller fixed-rate="${fixedRate}" max-messages-per-poll="${maxMessagesPerPoll}" />
+	</int-feed:inbound-channel-adapter>
 
-Now users can optionally pass a _url_ property value on stream creation. If not present, the specified default will be used.
+	<int:transformer input-channel="to.json" output-channel="output">
+		<bean class="com.acme.SyndEntryJsonTransformer"/>
+	</int:transformer>
 
-
-=== Test the module locally
-This section covers setup of a local project containing some code for testing outside of an XD container. This step can be skipped if you prefer to test the module by <<deploy-module-source,deploying to Spring XD>>.
-
-==== Create a project
-The module can be tested by writing a Spring integration test to load the context file and validate that news items are received. In order to write the test, you will need to create a project in an IDE such as STS, Eclipse, or IDEA. Eclipse will be used for this example.
-
-Create a _feed_ directory and add _feed.xml_ to _src/main/resources_. Add the following _build.gradle_ (or an equivalent _pom.xml_) to the root directory:
-
-[source,groovy]
-----
-description = 'Feed Source Module'
-group = 'org.springframework.xd.samples'
-
-repositories {
-  maven { url "http://repo.springsource.org/libs-snapshot" }
-  maven { url "http://repo.springsource.org/plugins-release" }
-}
-
-apply plugin: 'java'
-apply plugin: 'eclipse'
-apply plugin: 'idea'
-
-ext {
-    junitVersion = '4.11'
-    springVersion = '3.2.2.RELEASE'
-    springIntegrationVersion = '3.0.0.M2'
-}
-
-dependencies {
-    compile("org.springframework:spring-core:$springVersion")
-    compile "org.springframework:spring-context-support:$springVersion"
-    compile "org.springframework.integration:spring-integration-feed:$springIntegrationVersion"
-
-    // Testing
-    testCompile "junit:junit:$junitVersion"
-    testCompile "org.springframework:spring-test:$springVersion"
-}
-
-defaultTasks 'build'
-----
-
-Run _gradle eclipse_ to generate the Eclipse project. Import the project into Eclipse.
-
-==== Create the Spring integration test
-The main objective of the test is to ensure that news items are received once the module's Application Context is loaded. This can be tested by adding an Outbound Channel Adapter that will direct items to a POJO that can store them for validation.
-
-Add the following _src/test/resources/org/springframework/xd/samples/test-context.xml_:
-[source,xml]
-----
-<?xml version="1.0" encoding="UTF-8"?>
-<beans xmlns="http://www.springframework.org/schema/beans"
-	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" 
-	xmlns:int="http://www.springframework.org/schema/integration"
-	xmlns:context="http://www.springframework.org/schema/context"
-	xsi:schemaLocation="http://www.springframework.org/schema/beans
-		http://www.springframework.org/schema/beans/spring-beans.xsd
-		http://www.springframework.org/schema/context
-		http://www.springframework.org/schema/context/spring-context.xsd
-		http://www.springframework.org/schema/integration
-		http://www.springframework.org/schema/integration/spring-integration.xsd">
-
-	<context:property-placeholder/>
-	
-	<int:outbound-channel-adapter channel="output" ref="target" method="add" />
-
-	<bean id="target" class="org.springframework.xd.samples.FeedCache" />
-
+	<int:channel id="output"/>
 </beans>
 ----
-This context creates an Outbound Channel Adapter that will subscribe to all messages on the _output_ channel and pass the message payload to the _add_ method of a _FeedCache_ object. The context also creates the PropertyPlaceholderConfigurer that is ordinarily provided by the XD container.
 
-Create the _src/test/java/org/springframework/xd/samples/FeedCache_ class:
+The project https://github.com/spring-projects/spring-xd-samples/blob/master/rss-feed-source/README.md[README] contains a detailed explanation of why this transformer is needed, but such things are easily accomplished with Spring Integration.   
+
+==== Create a Spring Integration test
+The first level of testing should ensure that the module's Application Context is loaded and that the message flow works as expected independent of Spring XD. In this case, we need to wrap the module application context in a test context that provides a property placeholder (the Spring XD runtime does this for you). In addition, it is convenient to override the module's output channel with a queue channel so that the test will block until a message is received from the feed.
+
+Add the following https://github.com/spring-projects/spring-xd-samples/blob/master/rss-feed-source/src/test/resources/com/acme/FeedConfigurationTest-context.xml[configuration] in the appropriate location under _src/test/resources/_:
+[source,xml]
+----
+<beans ...>
+
+	<context:property-placeholder properties-ref="props"/>
+	<util:properties id="props">
+		<prop key="url">http://feeds.bbci.co.uk/news/rss.xml</prop>
+		<prop key="fixedRate">5000</prop>
+		<prop key="maxMessagesPerPoll">100</prop>
+	</util:properties>
+
+	<import resource="classpath:config/spring-module.xml"/>
+
+	<!-- Override direct channel with a queue channel so the test will block until a message is received -->
+	<int:channel id="output">
+		<int:queue/>
+	</int:channel>
+</beans>
+----
+
+Next, create and run the https://github.com/spring-projects/spring-xd-samples/blob/master/rss-feed-source/src/test/java/com/acme/FeedConfigurationTest.java[test]:
 [source,java]
 ----
-package org.springframework.xd.samples;
-import ...
+package com.acme;
 
-public class FeedCache {
-
-	final BlockingDeque<SyndEntry> entries = new LinkedBlockingDeque<SyndEntry>(99);
-
-	public void add(SyndEntry entry) {
-		entries.add(entry);
-	}
-}
-----
-The _FeedCache_ places all received SyndEntry objects on a _BlockingDeque_ that our test can use to validate successful routing of messages.
-
-Lastly, create and run the _src/test/java/org/springframework/xd/samples/FeedSourceModuleTest_:
-[source,java]
-----
-package org.springframework.xd.samples;
 import ...
 
 @RunWith(SpringJUnit4ClassRunner.class)
-@ContextConfiguration(locations={"classpath:feed.xml", "test-context.xml"})
-public class FeedSourceModuleTest {
-	
+@ContextConfiguration
+public class FeedConfigurationTest {
 	@Autowired
-	FeedCache feedCache;
-	
-	@Test
-	public void testFeedPolling() throws Exception {
-		assertNotNull(feedCache.entries.poll(5, TimeUnit.SECONDS));
-	}
+	PollableChannel output;
 
+	@Autowired
+	ConfigurableApplicationContext applicationContext;
+
+	@Test
+	public void test() {
+		applicationContext.start();
+		Message message = output.receive(10000);
+		assertNotNull(message);
+		assertTrue(message.getPayload() instanceof String);
+	}
 }
 ----
-The test will load an Application Context using our feed and test context files. It will fail if a item is not placed into the FeedCache within 5 seconds.
 
-You now have a way to build and test your new module independently. Time to deploy to Spring XD!
+The test will load an Application Context using our feed and test context files. It will fail if a item is not received on the output channel within 10 seconds.
 
-[[deploy-module-source]]
-=== Deploy the module
-Spring XD looks for modules in the ${xd.home}/modules directory. The modules directory organizes module types in sub-directories. So you will see something like:
 
-      modules/processor
-      modules/sink
-      modules/source
+==== Create an in-container test
+Now that you have verified that the module is basically correct, you can write a test to use it in a stream deployed to an embedded Spring XD container. The `spring-xd-module-parent` pom provides the necessary dependencies to write such a https://github.com/spring-projects/spring-xd-samples/blob/master/rss-feed-source/src/test/java/com/acme/FeedSourceModuleIntegrationTest.java[test]:
 
-Simply drop _feed.xml_ into the _modules/source_ directory and add the dependencies to the lib directory. For now, all module dependencies need to be added to ${xd.home}/lib. Future versions of Spring XD will provide a more elegant module packaging approach. Copy the following jars from your gradle cache to ${xd.home}/lib:
+[source,java]
+----
+package com.acme;
 
-    spring-integration-feed-3.0.0.M2.jar
-    jdom-1.0.jar
-    rome-1.0.0.jar
-    rome-fetcher-1.0.0.jar
+import ...
 
-Now fire up the server. See link:Getting-Started#getting-started[Getting Started] to learn how to start the Spring XD server. 
+public class FeedSourceModuleIntegrationTest {
+	private static SingleNodeApplication application;
 
-=== Test the deployed module
-Once the XD server is running, create a stream to test it out. This stream will write SyndEntry objects to the XD log:
+	private static int RECEIVE_TIMEOUT = 6000;
 
-    xd:> stream create --name feedtest --definition "feed | log"
+	/**
+	 * Start the single node container, binding random unused ports, etc. to not conflict with any other instances
+	 * running on this host. Configure the ModuleRegistry to include the project module.
+	 */
+	@BeforeClass
+	public static void setUp() {
+		RandomConfigurationSupport randomConfigSupport = new RandomConfigurationSupport();
+		application = new SingleNodeApplication().run();
+		SingleNodeIntegrationTestSupport singleNodeIntegrationTestSupport = new SingleNodeIntegrationTestSupport(application);
+		singleNodeIntegrationTestSupport.addModuleRegistry(new SingletonModuleRegistry(ModuleType.source, "feed"));
+	}
 
-You should start seeing messages like the following in the container console window:
+	@Test
+	public void test() {
+		String url = "http://feeds.bbci.co.uk/news/rss.xml";
+		SingleNodeProcessingChainConsumer chain = chainConsumer(application, "feedStream", String.format("feed --url='%s'", url));
 
-   WARN logger.feedtest: SyndEntryImpl.contributors=[]
-SyndEntryImpl.contents=[]
-SyndEntryImpl.updatedDate=null
-SyndEntryImpl.link=http://www.bbc.co.uk/news/uk-22850006#sa-ns_mchannel=rss&ns_source=PublicRSS20-sa
-SyndEntryImpl.titleEx.value=VIDEO: Queen visits Prince Philip in hospital
-...
+		Object payload = chain.receivePayload(RECEIVE_TIMEOUT);
+		assertTrue(payload instanceof String);
 
-As you can see, the _SyndEntryImpl_ toString is fairly verbose. To make the output more concise, create a link:Creating-a-Processor-Module#creating-a-processor-module[processor] module to further transform the SyndEntry or consider converting the entry to JSON and using the link:Processors#json-field-extractor[JSON Field Extractor] to send a single attribute value to the output channel.
+		chain.destroy();
+	}
+}
+----
+
+The above test configures an and starts embedded Spring XD runtime (SingleNodeApplication) to deploy a stream that uses the module under test. The `SingleNodeProcessingChainConsumer` can test a stream that does not include a sink. The chain itself provides an in-memory sink to access the stream's output directly. In this case, we use the chain to test the source in isolation. The above test is equivalent to deploying following stream definition:
+
+----
+feed --url='http://feeds.bbci.co.uk/news/rss.xml' > queue:aNamedChannel
+----
+
+and the chain consumes messages on the named queue channel. At the end of each test method, the chain should be destroyed to destroy these internal resources and restore the initial state of the Spring XD container. 
+
+[NOTE]
+==== 
+The `spring-xd-module-parent` Maven pom includes a tasks to install a local message bus implementation under `lib` in the project root to enable a local transport provider for the embedded Spring XD container. It is necessary to run `maven process-resources` or a downstream goal (e.g., compile, test, package) once in order for this test to work correctly. 
+====
+
+[[install-the-source-module]]
+=== Install the Module
+We have implemented and tested the module using Spring Integration directly and also by deploying the module to an embedded Spring XD container. Time to install the module to Spring XD!
+
+The next step is to package the module as an uber-jar using maven:
+
+----
+$mvn package
+----
+
+This will build an uber-jar in `target/rss-feed-source-1.0.0.BUILD-SNAPSHOT.jar`. If you inspect the contents of this jar, you will see it includes the module configuration files, custom transformer class, and dependent jars. 
+link:Getting-Started#getting-started[Fire up the Spring XD runtime] if it is not already running and, 
+using the Spring XD Shell, install the module as a source named `feed` using the `module upload` command:
+
+----
+xd:>module upload --file [path-to]/rss-source-feed/target/rss-source-feed-1.0.0.BUILD-SNAPSHOT.jar --name feed --type source
+----
+
+Also See link:Modules#registering-a-module[registering a module] for more details. 
+
+=== Test the source module
+Once Spring XD is running, create a stream to test it the module. This stream will write SyndEntry objects rendered as JSON to the Spring XD log:
+
+    xd:> stream create --name feedtest --definition "feed --url='http://feeds.bbci.co.uk/news/rss.xml' | log" --deploy
+
+You should start seeing messages like the following in the container log:
+
+----
+16:46:41,309 1.1.0.SNAP  INFO xdbus.feedTest.0-1 sink.feedTest - {"uri":"http://www.bbc.co.uk/sport/0/football/30700069","link":"http://www.bbc.co.uk/sport/0/football/30700069","comments":null,"updatedDate":null,"title":"Gerrard to seal move to LA Galaxy","description":{"type":"text/html","value":"Liverpool captain Steven Gerrard is on the brink of finalising an 18-month deal to join MLS side Los Angeles Galaxy.","mode":null,"interface":"com.rometools.rome.feed.synd.SyndContent"},"links":[],"contents":[],"modules":[{"uri":"http://purl.org/dc/elements/1.1/","title":null,"creator":null,"subject":null,"description":null,"publisher":null,"contributors":[],"date":1420580673000,"type":null,"format":null,"identifier":null,"source":null,"language":null,"relation":null,"coverage":null,"rights":null,"sources":[],"types":[],"formats":[],"identifiers":[],"interface":"com.rometools.rome.feed.module.DCModule","creators":[],"titles":[],"descriptions":[],"publishers":[],"contributor":null,"dates":[1420580673000],"languages":[],"relations":[],"coverages":[],"rightsList":[],"subjects":[]}],"enclosures":[],"authors":[],"contributors":[],"source":null,"wireEntry":null,"categories":[],"interface":"com.rometools.rome.feed.synd.SyndEntry","titleEx":{"type":null,"value":"Gerrard to seal move to LA Galaxy","mode":null,"interface":"com.rometools.rome.feed.synd.SyndContent"},"publishedDate":1420580673000,"author":""}
+----
+
+

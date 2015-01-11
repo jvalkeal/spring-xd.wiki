@@ -1,11 +1,10 @@
 Welcome to *Spring XD* - a unified, distributed, and extensible system for data ingestion, real time analytics, batch processing, and data export.
 
+The documentation on the wiki reflects the state of the master branch and the latest released version it applies to is 1.1.M1
+
 [width="80%",cols="3,^2,^2,10",options="header"]
 |=========================================================
 |link:wiki/About-Spring-XD[About Spring XD] |link:wiki/Project-and-Community[Project & Community] |link:wiki/Getting-Started[Getting Started] |link:wiki/Technical-Documentation[Technical Documentation]
 |What is Spring XD? Why did we build it?|Learn about the open source project and how to contribute|Get started using Spring XD in a few easy steps|Learn all about the architecture and components of Spring XD
-
-
-
 
 
