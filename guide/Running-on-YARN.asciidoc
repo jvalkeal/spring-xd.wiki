@@ -80,8 +80,10 @@ spring:
     appmasterMemory: 512M
     adminServers: 1
     adminMemory: 512M
+    adminLocality: false
     containers: 3
     containerMemory: 512M
+    containerLocality: false
     container:
       groups: yarn
   yarn:
@@ -160,6 +162,33 @@ spring:
     username: yourUsername
     password: yourPassword
     driverClassName: com.mysql.jdbc.Driver
+----
+
+===== XD Admin port
+
+On default the property `server.port` which defines the used port for
+embedded server is disabled thus falling back to default which is
+`8080`.
+
+[source,yaml]
+----
+#Port that admin-ui is listening on
+#server:
+#  port: 9393
+----
+
+On YARN it is recommended that you simply set the port to `0` meaning
+server will automatically choose a random port. This is advisable
+simply because it will prevent port collission which are usually a
+little difficult to track down from a cluster. See more instructions
+from section <<github-running-on-yarn-connectxdshell>> how to connect
+xd-shell to admins managed by YARN.
+
+[source,yaml]
+----
+#Port that admin-ui is listening on
+server:
+  port: 0
 ----
 
 ==== Customizing module configurations
@@ -273,8 +302,38 @@ kill             prompt           pushed           submit           submitted
 $
 ----
 
+[[github-running-on-yarn-connectxdshell]]
+==== Connect xd-shell to YARN runtime managed admins
+
+XD admins will register its runtime information into zookeeper and
+currently this is only place to find out nodes and ports. You can use
+zookeeper cli to query this information:
+
+[source,bash]
+----
+[zk: localhost:2181(CONNECTED) 1] ls /xd/admins
+[875e2dae-75d9-4b6a-8265-e0eaf0a9cb63]
+
+[zk: localhost:2181(CONNECTED) 0] get
+/xd/admins/6f3e6229-9607-4f61-9c54-6788207660c4
+{"port":"42898","host":"node6.localdomain","id":"6f3e6229-9607-4f61-9c54-6788207660c4","managementPort":"9393","ip":"172.16.101.106","pid":"10952"}
+----
+
+Then connect xd-shell to this instance:
+
+[source,bash]
+----
+server-unknown:>admin config server http://node6:42898
+Successfully targeted http://node6:42898
+
+xd:>runtime containers
+  Container Id                          Host               IP Address      PID    Groups  Custom Attributes
+  ------------------------------------  -----------------  --------------  -----  ------  --------------------------------------------------
+ 6324a9ae-205b-44b9-b851-f0edd7245286  node2.localdomain   172.16.101.102  12284  yarn    {virtualCores=1, memory=512, managementPort=54694}
+----
+
 [[github-running-on-yarn-configmem]]
-==== Configuring YARN Memory Reservations
+==== Configuring YARN memory reservations
 
 YARN Nodemanager is continously tracking how much memory is used by
 individual YARN containers. If containers are using more memory than
@@ -383,6 +442,20 @@ based hadoop cluster a pro tip is to set both
 `512` and `yarn.nodemanager.resource.memory-mb` 15%-20% below a
 defined VM memory.
 ====
+
+We have three memory settings for components participating `XD YARN
+runtime`. You can use configuration properties
+`spring.xd.appmasterMemory`, `spring.xd.adminMemory` and
+`spring.xd.containerMemory` respectively.
+
+[source,yaml]
+----
+spring:
+  xd:
+    appmasterMemory: 512M
+    adminMemory: 512M
+    containerMemory: 512M
+----
 
 [[github-running-on-yarn-workwithcontainergroups]]
 ==== Working with container groups
@@ -586,14 +659,14 @@ Group can only destroyed if its status is `STOPPED` or `INITIAL`.
 ===== Built-in group configurations
 
 Few groups are already defined where `admin` and `container` are
-enabled automatically. Other groups are disabled and thus working a
-blueprints which can be used to create groups manually.
+enabled automatically. Other groups are disabled and thus working as
+a blueprints which can be used to create groups manually.
 
 admin::
-Default group for XD admins.
+Default group definition for XD admins.
 
 container::
-Default group for XD containers.
+Default group definition for XD containers.
 
 admin-nolocality-template::
 Blueprint with relax localization. Use this to create a groups if you
