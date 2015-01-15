@@ -212,6 +212,16 @@ be uploaded as part of the deployment to YARN. Place custom module
 definitions in a `modules` directory inside this new ZIP archive.
 Module definitions must follow the Spring XD module semantics.
 
+==== Modify container logging
+
+Logging configuration for XD admins and containers are defined in
+files `config/xd-admin-logger.properties` and
+`config/xd-container-logger.properties` respectively. These two files
+are copied over to hdfs during the deployment. If you want to modify
+logging configuration either modify source files and do a deployment
+again or modify files in hdfs directly.
+
+
 ==== Control XD YARN application lifecycle
 
 Change current directory to be the directory that was unzipped
